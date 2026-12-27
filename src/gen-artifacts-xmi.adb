@@ -25,7 +25,6 @@ with Util.Beans.Objects;
 with Util.Serialize.Mappers.Record_Mapper;
 with Util.Serialize.IO.XML;
 with Util.Processes;
-with Util.Streams.Pipes;
 with Util.Streams.Buffered;
 
 package body Gen.Artifacts.XMI is
@@ -1608,14 +1607,20 @@ package body Gen.Artifacts.XMI is
 
          if N > 0 and then File (N .. File'Last) = ".zargo" then
             declare
-               Pipe   : aliased Util.Streams.Pipes.Pipe_Stream;
+               Proc   : Util.Processes.Process;
                Buffer : Util.Streams.Buffered.Input_Buffer_Stream;
             begin
-               Pipe.Open ("unzip -cq " & File & " " & Name & ".xmi",
-                          Util.Processes.READ);
-               Buffer.Initialize (Pipe'Unchecked_Access, 4096);
+               Util.Processes.Append_Argument (Proc, "unzip");
+               Util.Processes.Append_Argument (Proc, "-cq");
+               Util.Processes.Append_Argument (Proc, Ada.Directories.Full_Name (File));
+               Util.Processes.Append_Argument
+                 (Proc, (if Name'Length > 0 and then Name (Name'First) = '-'
+                         then "[-]" & Name (Name'First + 1 .. Name'Last)
+                         else Name) & ".xmi");
+               Util.Processes.Spawn (Proc, Util.Processes.READ);
+               Buffer.Initialize (Util.Processes.Get_Output_Stream (Proc), 4096);
                Reader.Parse (Buffer, Mapper);
-               Pipe.Close;
+               Util.Processes.Wait (Proc);
             end;
          else
             Reader.Parse (File, Mapper);
